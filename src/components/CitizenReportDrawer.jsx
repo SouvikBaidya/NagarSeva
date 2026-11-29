@@ -166,9 +166,9 @@ export default function CitizenReportDrawer({
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none flex justify-center px-2 sm:px-4">
-      <div className="pointer-events-auto w-full max-w-2xl bg-white dark:bg-slate-900 rounded-t-3xl shadow-2xl border border-slate-200/90 dark:border-slate-700/80 overflow-hidden transition-all duration-300">
+      <div className="pointer-events-auto w-full max-w-2xl glass-card rounded-t-3xl overflow-hidden transition-all duration-300">
         {/* Drawer Handle Header */}
-        <div className="w-full px-4 sm:px-5 py-3 bg-slate-900 dark:bg-slate-950 text-white flex items-center justify-between gap-3">
+        <div className="w-full px-4 sm:px-5 py-3 bg-linear-to-r from-[#1E6B35]/95 to-[#2F8A42]/90 text-white flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onToggle}
@@ -219,7 +219,7 @@ export default function CitizenReportDrawer({
         {isOpen && (
           <form
             onSubmit={handleSubmit}
-            className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4 bg-white dark:bg-slate-900"
+            className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4"
           >
             {aiFeedback && (
               <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-100 space-y-1.5">
@@ -392,7 +392,7 @@ export default function CitizenReportDrawer({
                         onClick={() => handleUseSampleNote(l.code)}
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
                           noteLang === l.code
-                            ? 'bg-slate-900 dark:bg-emerald-500 text-white border-slate-900 dark:border-emerald-500'
+                            ? 'bg-emerald-500 text-white border-emerald-600'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
                         title={`Insert sample ${l.label} note`}
@@ -415,7 +415,7 @@ export default function CitizenReportDrawer({
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-60 text-white font-display font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
+              className="btn-village w-full py-3 rounded-2xl font-display text-sm flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
             >
               {submitting ? (
                 <>

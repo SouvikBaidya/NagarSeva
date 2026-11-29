@@ -364,3 +364,57 @@ export function buildSeedIssues() {
     geohash: encodeGeohash(item.lat, item.lng),
   }));
 }
+// ---- Extra demo amenities (approximate locations) ----
+const STATES = { Kolkata: 'West Bengal', Haldia: 'West Bengal', Patna: 'Bihar', Ranchi: 'Jharkhand' };
+
+// [city, kind, name, ward, lat, lng, cleanliness, rate, hours]
+const EXTRA_AMENITIES = [
+  // Kolkata
+  ['Kolkata', 'WC', 'Howrah Station Public Washroom', 'KMC Ward 1', 22.5839, 88.3426, 4.1, '₹5 per use', '24 hrs'],
+  ['Kolkata', 'WC', 'Sealdah Station Washroom Block', 'KMC Ward 48', 22.5686, 88.3700, 4.0, '₹5 per use', '5 AM – 11 PM'],
+  ['Kolkata', 'WC', 'Esplanade Metro Washroom', 'KMC Ward 45', 22.5675, 88.3517, 4.3, '₹5 per use', '6 AM – 10 PM'],
+  ['Kolkata', 'WC', 'Gariahat Market Washroom', 'KMC Ward 68', 22.5181, 88.3660, 4.2, '₹5 per use · Free for seniors', '7 AM – 9 PM'],
+  ['Kolkata', 'P', 'Park Street Multi-level Parking', 'KMC Ward 63', 22.5535, 88.3517, 4.4, '₹40 per 4 hrs', '24 hrs'],
+  ['Kolkata', 'P', 'Victoria Memorial Parking', 'KMC Ward 63', 22.5448, 88.3426, 4.5, '₹30 per 4 hrs · ₹10 extra hr', '6 AM – 8 PM'],
+  ['Kolkata', 'P', 'Salt Lake Sector V Parking', 'Bidhannagar Ward 9', 22.5760, 88.4330, 4.3, '₹20 per 4 hrs', '24 hrs'],
+  ['Kolkata', 'P', 'New Market Parking', 'KMC Ward 45', 22.5603, 88.3523, 4.0, '₹30 per 4 hrs', '8 AM – 10 PM'],
+  // Haldia
+  ['Haldia', 'WC', 'Haldia Township Market Washroom', 'HDA Zone 2', 22.0577, 88.0642, 4.2, '₹5 per use', '6 AM – 9 PM'],
+  ['Haldia', 'WC', 'Haldia Bus Stand Washroom', 'HDA Zone 1', 22.0648, 88.0735, 4.0, '₹5 per use', '5 AM – 10 PM'],
+  ['Haldia', 'WC', 'Durgachak Market Washroom', 'HDA Zone 3', 22.0790, 88.0950, 3.8, '₹5 per use', '6 AM – 8 PM'],
+  ['Haldia', 'P', 'Haldia Dock Gate Parking', 'HDA Zone 4', 22.0364, 88.0643, 4.1, '₹20 per 4 hrs', '24 hrs'],
+  ['Haldia', 'P', 'Durgachak Chowk Parking', 'HDA Zone 3', 22.0766, 88.0978, 3.9, '₹15 per 4 hrs', '6 AM – 10 PM'],
+  // Patna
+  ['Patna', 'WC', 'Patna Junction Washroom', 'PMC Ward 38', 25.6013, 85.1387, 4.0, '₹5 per use', '24 hrs'],
+  ['Patna', 'WC', 'Golghar Public Washroom', 'PMC Ward 45', 25.6176, 85.1470, 4.1, '₹5 per use', '6 AM – 8 PM'],
+  ['Patna', 'WC', 'Boring Road Washroom', 'PMC Ward 28', 25.6130, 85.1180, 4.0, '₹5 per use', '7 AM – 9 PM'],
+  ['Patna', 'P', 'Gandhi Maidan Parking', 'PMC Ward 44', 25.6118, 85.1405, 4.3, '₹20 per 4 hrs', '24 hrs'],
+  ['Patna', 'P', 'Patna Museum Parking', 'PMC Ward 32', 25.6097, 85.1300, 4.4, '₹20 per 4 hrs', '9 AM – 6 PM'],
+  ['Patna', 'P', 'Takht Sri Patna Sahib Parking', 'PMC Ward 1', 25.6170, 85.2000, 4.5, 'Free for devotees', '5 AM – 10 PM'],
+  // Ranchi
+  ['Ranchi', 'WC', 'Albert Ekka Chowk Washroom', 'RMC Ward 18', 23.3680, 85.3235, 4.0, '₹5 per use', '6 AM – 10 PM'],
+  ['Ranchi', 'WC', 'Ranchi Junction Washroom', 'RMC Ward 22', 23.3563, 85.3271, 4.1, '₹5 per use', '24 hrs'],
+  ['Ranchi', 'WC', 'Ranchi Lake Washroom', 'RMC Ward 12', 23.3727, 85.3096, 4.2, '₹5 per use', '6 AM – 8 PM'],
+  ['Ranchi', 'P', 'Firayalal Chowk Parking', 'RMC Ward 19', 23.3648, 85.3262, 4.2, '₹20 per 4 hrs', '24 hrs'],
+  ['Ranchi', 'P', 'Morabadi Ground Parking', 'RMC Ward 5', 23.3921, 85.3338, 4.3, '₹15 per 4 hrs', '6 AM – 9 PM'],
+  ['Ranchi', 'P', 'Jagannath Temple Parking', 'RMC Ward 52', 23.3120, 85.2800, 4.4, 'Free', '5 AM – 9 PM'],
+];
+
+VERIFIED_AMENITIES.push(
+  ...EXTRA_AMENITIES.map(([city, kind, name, ward, lat, lng, score, rate, hours], i) => ({
+    id: `am-x-${i + 1}`,
+    type: kind === 'P' ? 'parking' : 'washroom',
+    name,
+    city,
+    state: STATES[city],
+    ward,
+    lat,
+    lng,
+    geohash: encodeGeohash(lat, lng),
+    rateLabel: rate,
+    hours,
+    verifiedBy: `${city} Municipal Authority`,
+    wheelchairAccessible: true,
+    cleanlinessScore: score,
+  }))
+);

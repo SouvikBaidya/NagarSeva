@@ -3,6 +3,28 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ===== Village theme: remap Tailwind's slate greys to earthy tones ===== */
+@theme {
+  --color-slate-50:  #FFF8EA;  /* cream wall paint */
+  --color-slate-100: #F8EBD2;
+  --color-slate-200: #EBD6B3;  /* dusty path */
+  --color-slate-300: #D9BD92;
+  --color-slate-400: #A39F83;
+  --color-slate-500: #7A8A6C;
+  --color-slate-600: #5B6D52;
+  --color-slate-700: #3E5640;
+  --color-slate-800: #264131;  /* tree shade */
+  --color-slate-900: #17301F;
+  --color-slate-950: #0E2016;  /* deep forest */
+
+  /* Extra brand colours from the photo */
+  --color-leaf:  #3FA34D;
+  --color-clay:  #C8683A;
+  --color-sari:  #D8352A;
+  --color-sky:   #4DA9E8;
+  --color-sand:  #E3B27A;
+}
+
 @layer base {
   html {
     scroll-behavior: smooth;
@@ -18,10 +40,117 @@
   }
 }
 
+/* ===== Village background (image + readability overlay) ===== */
+body {
+  position: relative;
+  background: #FFF8EA;
+}
+.dark body {
+  background: #0E2016;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background: url("/village-bg.jpg") center / cover no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 248, 234, 0.55) 0%,
+    rgba(255, 248, 234, 0.30) 50%,
+    rgba(255, 248, 234, 0.70) 100%
+  );
+  pointer-events: none;
+}
+.dark body::after {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 32, 22, 0.65) 0%,
+    rgba(14, 32, 22, 0.40) 50%,
+    rgba(14, 32, 22, 0.80) 100%
+  );
+}
+
+/* Dashboard and app pages: softer, blurred photo */
+/* App pages draw their own city background (see App.jsx), so hide the
+   single login-page photo here. Images are pre-blurred files: no live blur. */
+body.app-page::before {
+  display: none;
+}
+
+body.app-page::after {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 248, 234, 0.40) 0%,
+    rgba(255, 248, 234, 0.20) 50%,
+    rgba(255, 248, 234, 0.50) 100%
+  );
+}
+.dark body.app-page::after {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 32, 22, 0.72) 0%,
+    rgba(14, 32, 22, 0.52) 50%,
+    rgba(14, 32, 22, 0.82) 100%
+  );
+}
+
+/* ===== Reusable village utilities ===== */
+@layer components {
+  .glass-card {
+    background: rgba(255, 248, 234, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    box-shadow: 0 20px 50px rgba(14, 32, 22, 0.25);
+  }
+  .dark .glass-card {
+    background: rgba(14, 32, 22, 0.58);
+    border: 1px solid rgba(255, 248, 234, 0.18);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+
+  .btn-village {
+    background: linear-gradient(135deg, #3FA34D 0%, #1E6B35 100%);
+    color: #fff;
+    font-weight: 700;
+    border-radius: 0.75rem;
+    box-shadow: 0 6px 16px rgba(30, 107, 53, 0.45);
+    transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  .btn-village:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.08);
+    box-shadow: 0 10px 22px rgba(30, 107, 53, 0.55);
+  }
+
+  .btn-clay {
+    background: linear-gradient(135deg, #C8683A 0%, #A9502A 100%);
+    color: #fff;
+    font-weight: 700;
+    border-radius: 0.75rem;
+    box-shadow: 0 6px 16px rgba(200, 104, 58, 0.4);
+    transition: transform .15s ease, filter .15s ease;
+  }
+  .btn-clay:hover { transform: translateY(-2px); filter: brightness(1.08); }
+}
+
 /* Custom Leaflet refinements */
 .leaflet-container {
   font-family: 'Inter', system-ui, sans-serif;
   z-index: 1;
+  /* Lets the browser handle pinch/scroll gestures without extra delay */
+  touch-action: none;
 }
 
 .leaflet-popup-content-wrapper {
@@ -37,8 +166,17 @@
   color: #f1f5f9;
 }
 
-.dark .leaflet-tile-pane {
-  filter: brightness(0.86) contrast(1.05) saturate(0.9);
+/*
+  PERFORMANCE: the old rule here put a CSS filter on .leaflet-tile-pane in dark
+  mode. A filter on the tile pane forces the browser to re-filter every tile on
+  every frame while panning or zooming, which is the main cause of map lag.
+  The dark tint is now a cheap overlay in CitizenView.jsx instead.
+*/
+
+/* Promote the moving map layers to the GPU */
+.leaflet-map-pane,
+.leaflet-tile-pane {
+  will-change: transform;
 }
 
 .leaflet-popup-content {
@@ -68,4 +206,16 @@
 
 .marker-pulse-ring {
   animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+/* Pause marker pulsing while the map is being dragged or zoomed */
+.leaflet-dragging .marker-pulse-ring,
+.leaflet-zoom-anim .marker-pulse-ring {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker-pulse-ring {
+    animation: none;
+  }
 }

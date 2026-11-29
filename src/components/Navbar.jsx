@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  CloudRain,
+  CloudSun,
   Sparkles,
   Clock,
   Sun,
@@ -9,6 +9,7 @@ import {
   LogOut,
   UserCheck,
   ShieldCheck,
+  Leaf,
 } from 'lucide-react';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -48,23 +49,23 @@ export default function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 shadow-xs transition-colors duration-200">
+    <header className="sticky top-0 z-40 w-full bg-slate-50/85 dark:bg-slate-950/80 backdrop-blur-md border-b border-white/40 dark:border-white/10 shadow-md transition-colors duration-200">
       {/* Slim Civic Utility Top Bar */}
-      <div className="bg-slate-950 text-slate-300 text-[11px] px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2">
+      <div className="bg-[#0F3D22] text-amber-100 text-[11px] px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 overflow-x-auto whitespace-nowrap">
-          <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <span className="inline-flex items-center gap-1.5 text-emerald-300 font-medium">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
             Eastern Civic Grid · WB · BR · JH
           </span>
-          <span className="hidden sm:inline text-slate-600">|</span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-slate-400">
-            <CloudRain className="w-3 h-3 text-sky-400" />
+          <span className="hidden sm:inline text-white/30">|</span>
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-amber-100/90">
+            <CloudSun className="w-3.5 h-3.5 text-amber-300" />
             28°C · Monsoon Drain Watch Active
           </span>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <span className="hidden md:inline-flex items-center gap-1 text-slate-400">
+          <span className="hidden md:inline-flex items-center gap-1 text-amber-100/90">
             <Clock className="w-3 h-3" />
             {istTime || '22:15'} IST
           </span>
@@ -81,20 +82,21 @@ export default function Navbar({
         </div>
       </div>
 
-      {/* Main Navigation Bar (No public Citizen | Officer switcher) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
+      {/* Main Navigation Bar */}
+      <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 sm:gap-3">
         <Link
           to={currentUser?.role === 'officer' ? '/dashboard' : '/citizen'}
-          className="flex items-center gap-2.5 group shrink-0"
+          className="flex items-center gap-3 group shrink-0"
         >
-          <div className="bg-slate-900 dark:bg-slate-800 text-white px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center gap-2 shadow-sm group-hover:bg-slate-800 dark:group-hover:bg-slate-700 transition-colors">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-            <span className="font-display font-bold text-sm sm:text-base tracking-tight">
-              NagarSeva<span className="text-emerald-400">.</span>
+          <div className="flex items-center gap-2">
+            <Leaf className="w-7 h-7 text-leaf fill-leaf/30 group-hover:rotate-12 transition-transform" />
+            <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-[#14532d] dark:text-white">
+              NagarSeva
             </span>
           </div>
+          <span className="hidden lg:block h-9 w-px bg-slate-300 dark:bg-white/20" />
           <div className="hidden lg:block leading-tight">
-            <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
               Smart Civic Portal
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -110,7 +112,7 @@ export default function Navbar({
               aria-label="Select City"
               value={selectedCity}
               onChange={(e) => onCityChange(e.target.value)}
-              className="hidden md:block text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
+              className="hidden md:block text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-300/70 dark:border-white/20 rounded-full px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
             >
               {cities.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -131,14 +133,14 @@ export default function Navbar({
               {currentUser.role === 'officer' ? (
                 <>
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[150px] sm:max-w-[220px]">
+                  <span className="truncate max-w-37.5 sm:max-w-55">
                     Officer: {currentUser.ward || currentUser.city}
                   </span>
                 </>
               ) : (
                 <>
                   <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[130px] sm:max-w-[200px]">
+                  <span className="truncate max-w-32.5 sm:max-w-50">
                     Citizen: {currentUser.name}
                   </span>
                 </>
@@ -151,7 +153,7 @@ export default function Navbar({
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-amber-300 border border-slate-200/80 dark:border-slate-700 transition-colors cursor-pointer"
+            className="p-2 rounded-full bg-amber-100/80 dark:bg-white/10 hover:bg-amber-200 dark:hover:bg-white/20 text-clay dark:text-amber-300 border border-amber-300/60 dark:border-white/20 transition-colors cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>

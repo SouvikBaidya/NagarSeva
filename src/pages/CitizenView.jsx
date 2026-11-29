@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Popup, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, Popup, TileLayer, ZoomControl, useMap } from 'react-leaflet';
 import {
   Droplets,
   AlertOctagon,
@@ -12,6 +12,8 @@ import {
   AlertTriangle,
   ClipboardList,
   Sparkles,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { CITIES, VERIFIED_AMENITIES } from '../data/seedData';
 import {
@@ -22,6 +24,46 @@ import {
 import CitizenReportDrawer from '../components/CitizenReportDrawer';
 import { useAuth } from '../context/AuthContext';
 import { subscribeToCitizenIssues } from '../services/civicStore';
+
+// Scroll-wheel zoom only works when the map is maximized, so scrolling the
+// page never zooms the map by accident. On touch screens, one-finger drag
+// is also disabled while compact so the page can still be scrolled.
+function MapInteractionController({ expanded }) {
+  const map = useMap();
+
+  useEffect(() => {
+    const isTouch =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+
+    if (expanded) {
+      map.scrollWheelZoom.enable();
+      map.dragging.enable();
+    } else {
+      map.scrollWheelZoom.disable();
+      if (isTouch) map.dragging.disable();
+      else map.dragging.enable();
+    }
+
+    const t = setTimeout(() => map.invalidateSize(), 50);
+    return () => clearTimeout(t);
+  }, [expanded, map]);
+
+  return null;
+}
+
+// City photos for the hero banner (files live in /public). Cities without a
+// photo (Ranchi, "All") fall back to the village image.
+const HERO_IMAGES = {
+  Kolkata: '/hero-kolkata.jpg',
+  Patna: '/hero-patna.jpg',
+  Haldia: '/hero-haldia.jpg',
+};
+const HERO_LAYERS = [
+  ['default', '/village-bg.jpg'],
+  ['Kolkata', HERO_IMAGES.Kolkata],
+  ['Patna', HERO_IMAGES.Patna],
+  ['Haldia', HERO_IMAGES.Haldia],
+];
 
 const TABS = [
   {
@@ -55,6 +97,23 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
   const [activeTab, setActiveTab] = useState('amenities');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [myReports, setMyReports] = useState([]);
+  const [mapExpanded, setMapExpanded] = useState(false);
+  const heroKey = HERO_IMAGES[selectedCity] ? selectedCity : 'default';
+
+  // While the map is maximized: lock page scroll and let Esc close it
+  useEffect(() => {
+    if (!mapExpanded) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key === 'Escape') setMapExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mapExpanded]);
 
   useEffect(() => {
     if (!currentUser?.uid) return;
@@ -112,6 +171,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
 
   const handleTabClick = (tabId, scrollToMap = false) => {
     setActiveTab(tabId);
+    setMapExpanded(false);
     setDrawerOpen(tabId === 'report');
     if (scrollToMap) {
       const el = document.getElementById('civic-map-section');
@@ -120,45 +180,61 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
   };
 
   return (
-    <div className="flex flex-col bg-slate-50 dark:bg-slate-950 transition-colors duration-200">
+    <div className="flex flex-col bg-transparent transition-colors duration-200">
       {/* 1. Citizen Civic Overview Dashboard */}
-      <section className="relative bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950 text-white overflow-hidden">
-        <div className="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(circle_at_top_right,_#10b981_0%,_transparent_55%)]" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-7 pb-10 sm:py-9 relative z-10 space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="space-y-2 max-w-2xl">
-              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+      <section className="px-3 sm:px-6 pt-3">
+        <div className="max-w-6xl mx-auto space-y-3">
+          {/* City hero banner: the photo changes with the selected city */}
+          <div className="relative overflow-hidden rounded-3xl bg-[#0F3D22] border border-white/20 shadow-xl text-white">
+            <div
+              aria-hidden="true"
+              className="absolute inset-y-0 right-0 w-full lg:w-[62%] pointer-events-none opacity-35 lg:opacity-100"
+            >
+              {HERO_LAYERS.map(([key, src]) => (
+                <img
+                  key={key}
+                  src={src}
+                  alt=""
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${
+                    key === heroKey ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              ))}
+              <div className="absolute inset-0 bg-linear-to-r from-[#0F3D22] via-[#0F3D22]/50 to-transparent" />
+            </div>
+
+            <div className="relative z-10 max-w-2xl px-5 sm:px-7 py-6 sm:py-7 space-y-3">
+              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-emerald-500/25 text-emerald-100 border border-emerald-300/30 px-3 py-1 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
                 Welcome, {currentUser?.name} · {currentUser?.ward || cityConfig.name}
               </span>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
+              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                 Safe City Map &{' '}
-                <span className="text-emerald-400">Citizen Civic Desk</span>
+                <span className="text-amber-300">Citizen Civic Desk</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-xl">
                 Explore verified washrooms & official parking rates, monitor monsoon drain
                 chokepoints, raise complaints in Bengali, Hindi, or English, and track your
                 submitted tickets in real time.
               </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleTabClick('report', true)}
-                className="inline-flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-lg shadow-emerald-500/25 transition-all cursor-pointer"
-              >
-                <AlertOctagon className="w-4 h-4" />
-                Raise Complaint
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabClick('my_reports', true)}
-                className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/15 text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer"
-              >
-                <ClipboardList className="w-4 h-4 text-emerald-400" />
-                My Reports ({stats.myReportsCount})
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleTabClick('report', true)}
+                  className="inline-flex items-center gap-2 bg-white text-[#14532d] hover:bg-amber-50 text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
+                >
+                  <AlertOctagon className="w-4 h-4" />
+                  Raise Complaint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabClick('my_reports', true)}
+                  className="inline-flex items-center gap-2 border border-white/60 hover:bg-white/15 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer"
+                >
+                  <ClipboardList className="w-4 h-4" />
+                  My Reports ({stats.myReportsCount})
+                </button>
+              </div>
             </div>
           </div>
 
@@ -167,89 +243,113 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
             <button
               type="button"
               onClick={() => handleTabClick('amenities', true)}
-              className="text-left bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white rounded-2xl p-4 shadow-lg border border-white/20 dark:border-slate-800 hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-emerald-200/70 dark:border-emerald-400/20 bg-linear-to-br from-emerald-100/90 via-emerald-50/80 to-white/60 dark:from-emerald-900/55 dark:via-emerald-950/45 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center">
-                  <Toilet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <Toilet
+                aria-hidden="true"
+                className="absolute -bottom-4 -right-3 w-24 h-24 text-emerald-600/15 dark:text-emerald-300/10 pointer-events-none"
+              />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-emerald-500/15 flex items-center justify-center">
+                    <Toilet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                    Map →
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Map →
-                </span>
+                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.amenitiesCount}</p>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Washrooms & Parking
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Official municipal ₹ rates
+                </p>
               </div>
-              <p className="font-display text-2xl font-extrabold mt-3">{stats.amenitiesCount}</p>
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Washrooms & Parking
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Official municipal ₹ rates
-              </p>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabClick('monsoon', true)}
-              className="text-left bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white rounded-2xl p-4 shadow-lg border border-white/20 dark:border-slate-800 hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-orange-200/70 dark:border-orange-400/20 bg-linear-to-br from-orange-100/90 via-amber-50/80 to-white/60 dark:from-orange-900/50 dark:via-orange-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-500/15 flex items-center justify-center">
-                  <Droplets className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              <Droplets
+                aria-hidden="true"
+                className="absolute -bottom-4 -right-3 w-24 h-24 text-orange-500/15 dark:text-orange-300/10 pointer-events-none"
+              />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-amber-500/15 flex items-center justify-center">
+                    <Droplets className="w-5 h-5 text-orange-600 dark:text-amber-400" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-amber-400">
+                    Watch →
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-                  Watch →
-                </span>
+                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.monsoonCount}</p>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Monsoon Chokepoints
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Drain & flood alerts
+                </p>
               </div>
-              <p className="font-display text-2xl font-extrabold mt-3">{stats.monsoonCount}</p>
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Monsoon Chokepoints
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Drain & flood alerts
-              </p>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabClick('report', true)}
-              className="text-left bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white rounded-2xl p-4 shadow-lg border border-white/20 dark:border-slate-800 hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-rose-200/70 dark:border-rose-400/20 bg-linear-to-br from-rose-100/90 via-rose-50/80 to-white/60 dark:from-rose-900/50 dark:via-rose-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-red-500/15 flex items-center justify-center">
-                  <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+              <AlertTriangle
+                aria-hidden="true"
+                className="absolute -bottom-4 -right-3 w-24 h-24 text-rose-500/15 dark:text-rose-300/10 pointer-events-none"
+              />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-red-500/15 flex items-center justify-center">
+                    <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 dark:text-red-400">
+                    Report →
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400">
-                  Report →
-                </span>
+                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.criticalCount}</p>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Critical Hazards
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {stats.openCount} active city issues
+                </p>
               </div>
-              <p className="font-display text-2xl font-extrabold mt-3">{stats.criticalCount}</p>
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Critical Hazards
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {stats.openCount} active city issues
-              </p>
             </button>
 
             <button
               type="button"
               onClick={() => handleTabClick('my_reports', true)}
-              className="text-left bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white rounded-2xl p-4 shadow-lg border border-white/20 dark:border-slate-800 hover:-translate-y-0.5 transition-all cursor-pointer"
+              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-indigo-200/70 dark:border-indigo-400/20 bg-linear-to-br from-indigo-100/90 via-indigo-50/80 to-white/60 dark:from-indigo-900/50 dark:via-indigo-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 flex items-center justify-center">
-                  <ClipboardList className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+              <ClipboardList
+                aria-hidden="true"
+                className="absolute -bottom-4 -right-3 w-24 h-24 text-indigo-500/15 dark:text-indigo-300/10 pointer-events-none"
+              />
+              <div className="relative z-10">
+                <div className="flex items-center justify-between">
+                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-indigo-500/15 flex items-center justify-center">
+                    <ClipboardList className="w-5 h-5 text-indigo-600 dark:text-indigo-300" />
+                  </div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Track →
+                  </span>
                 </div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                  Track →
-                </span>
+                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.myReportsCount}</p>
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  My Submitted Reports
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Live status & After-photos
+                </p>
               </div>
-              <p className="font-display text-2xl font-extrabold mt-3">{stats.myReportsCount}</p>
-              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                My Submitted Reports
-              </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Live status & After-photos
-              </p>
             </button>
           </div>
         </div>
@@ -258,12 +358,12 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
       {/* 2. Interactive Map / My Reports Section */}
       <section
         id="civic-map-section"
-        className="relative w-full min-h-[540px] bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800"
+        className="relative w-full bg-transparent mt-3"
       >
         {/* Top Filter Tabs */}
         <div className="sticky top-[88px] sm:top-[96px] z-20 px-3 sm:px-6 pt-3 pointer-events-none">
           <div className="max-w-6xl mx-auto space-y-2.5">
-            <div className="pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md p-1.5 rounded-2xl shadow-lg border border-slate-200/90 dark:border-slate-700/90 grid grid-cols-2 md:grid-cols-4 gap-1.5">
+            <div className="pointer-events-auto glass-card p-1.5 rounded-2xl grid grid-cols-2 md:grid-cols-4 gap-1.5">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -283,8 +383,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                         isActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
                       }`}
                     />
-                    <span className="hidden lg:inline truncate">{tab.label}</span>
-                    <span className="lg:hidden truncate">{tab.shortLabel}</span>
+                    <span className="truncate">{tab.shortLabel}</span>
                   </button>
                 );
               })}
@@ -300,8 +399,8 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                       onClick={() => onCityChange(c.id)}
                       className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shadow-xs ${
                         selectedCity === c.id
-                          ? 'bg-slate-900 dark:bg-emerald-500 text-white border-slate-900 dark:border-emerald-500'
-                          : 'bg-white/95 dark:bg-slate-900/95 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-400'
+                          ? 'bg-emerald-500 text-white border-emerald-600'
+                          : 'bg-white/70 dark:bg-white/10 backdrop-blur-sm text-slate-800 dark:text-slate-100 border-slate-300/70 dark:border-white/20 hover:border-emerald-400'
                       }`}
                     >
                       {c.id === 'all' ? 'All WB·BR·JH' : c.id}
@@ -343,7 +442,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
             </div>
 
             {myReports.length === 0 ? (
-              <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
+              <div className="glass-card rounded-3xl p-10 text-center space-y-3">
                 <ClipboardList className="w-10 h-10 text-emerald-500 mx-auto" />
                 <p className="font-display font-bold text-slate-800 dark:text-white">
                   No reports submitted yet
@@ -365,7 +464,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                 {myReports.map((ticket) => (
                   <div
                     key={ticket.id}
-                    className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3"
+                    className="glass-card rounded-3xl p-4 sm:p-5 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">
@@ -467,18 +566,34 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           </div>
         ) : (
           /* Interactive OpenStreetMap */
-          <div className="w-full h-[74vh] min-h-[480px] -mt-20 sm:-mt-24">
+          <div
+            className={`mx-auto overflow-hidden isolate shadow-2xl ${
+              mapExpanded
+                ? 'fixed inset-0 z-50 w-full h-full rounded-none border-0 bg-slate-900'
+                : 'relative z-0 mt-3 w-[calc(100%-1.5rem)] sm:w-[calc(100%-3rem)] max-w-6xl h-[320px] sm:h-[360px] rounded-3xl border border-white/30'
+            }`}
+          >
             <MapContainer
               center={cityConfig.center}
               zoom={cityConfig.zoom}
               className="w-full h-full"
               zoomControl={false}
+              scrollWheelZoom={false}
+              preferCanvas
+              zoomSnap={0.5}
+              zoomDelta={0.5}
+              wheelPxPerZoomLevel={100}
+              wheelDebounceTime={30}
             >
               <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                 url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                keepBuffer={4}
+                updateWhenZooming={false}
               />
               <MapViewportController center={cityConfig.center} zoom={cityConfig.zoom} />
+              <MapInteractionController expanded={mapExpanded} />
+              <ZoomControl position="bottomright" />
 
               {activeTab === 'amenities' &&
                 filteredAmenities.map((item) => (
@@ -602,6 +717,34 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                   </Marker>
                 ))}
             </MapContainer>
+
+            {/* Cheap dark-mode tint (replaces the heavy CSS filter on map tiles) */}
+            <div className="hidden dark:block absolute inset-0 z-[500] pointer-events-none bg-[#0E2016]/25" />
+
+            <button
+              type="button"
+              onClick={() => setMapExpanded((v) => !v)}
+              aria-label={mapExpanded ? 'Close full-screen map' : 'Maximize map'}
+              className="absolute top-3 right-3 z-[1000] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/90 dark:bg-slate-900/90 backdrop-blur text-slate-800 dark:text-white text-xs font-bold shadow-lg border border-slate-200/80 dark:border-white/20 hover:bg-white dark:hover:bg-slate-800 cursor-pointer transition-colors"
+            >
+              {mapExpanded ? (
+                <>
+                  <Minimize2 className="w-4 h-4" />
+                  Close map
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-4 h-4" />
+                  Maximize
+                </>
+              )}
+            </button>
+
+            {!mapExpanded && (
+              <div className="absolute bottom-3 left-3 z-[1000] px-3 py-1.5 rounded-full bg-black/55 backdrop-blur text-white text-[11px] font-medium pointer-events-none">
+                Maximize the map to zoom with your scroll wheel
+              </div>
+            )}
           </div>
         )}
 
