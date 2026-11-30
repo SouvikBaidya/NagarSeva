@@ -7,12 +7,13 @@ import {
   Sun,
   Moon,
   LogOut,
-  UserCheck,
+  User,
   ShieldCheck,
-  Leaf,
+  MapPin,
 } from 'lucide-react';
 import { isFirebaseConfigured } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
+import { LogoMark } from './NagarLensLogo';
 
 export default function Navbar({
   selectedCity,
@@ -89,9 +90,10 @@ export default function Navbar({
           className="flex items-center gap-3 group shrink-0"
         >
           <div className="flex items-center gap-2">
-            <Leaf className="w-7 h-7 text-leaf fill-leaf/30 group-hover:rotate-12 transition-transform" />
-            <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-[#14532d] dark:text-white">
-              NagarLens
+            <LogoMark gid="nl-nav" className="w-11 h-8 shrink-0 group-hover:scale-105 transition-transform" />
+            <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight">
+              <span className="text-[#14532d] dark:text-white">Nagar</span>
+              <span className="text-emerald-500 dark:text-emerald-400">Lens</span>
             </span>
           </div>
           <span className="hidden lg:block h-9 w-px bg-slate-300 dark:bg-white/20" />
@@ -108,18 +110,21 @@ export default function Navbar({
         {/* Authenticated User Badge & Controls */}
         <div className="flex items-center gap-2 sm:gap-2.5">
           {currentUser && cities && onCityChange && (
-            <select
+            <div className="relative hidden md:block">
+              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 pointer-events-none" />
+              <select
               aria-label="Select City"
               value={selectedCity}
               onChange={(e) => onCityChange(e.target.value)}
-              className="hidden md:block text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-300/70 dark:border-white/20 rounded-full px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
+              className="text-xs font-medium bg-white/70 dark:bg-white/10 border border-slate-300/70 dark:border-white/20 rounded-full pl-8 pr-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
             >
               {cities.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+              </select>
+            </div>
           )}
 
           {currentUser && (
@@ -139,7 +144,7 @@ export default function Navbar({
                 </>
               ) : (
                 <>
-                  <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <User className="w-3.5 h-3.5 fill-emerald-500 text-emerald-500 dark:fill-emerald-400 dark:text-emerald-400 shrink-0" />
                   <span className="truncate max-w-32.5 sm:max-w-50">
                     Citizen: {currentUser.name}
                   </span>

@@ -18,6 +18,8 @@ const CITY_BACKGROUNDS = [
   ['Kolkata', '/bg-kolkata.jpg'],
   ['Patna', '/bg-patna.jpg'],
   ['Haldia', '/bg-haldia.jpg'],
+  ['Ranchi', '/bg-ranchi.jpg'],
+  ['all', '/Eastern-cities-bg.jpg'],
 ];
 const CITY_BG_KEYS = CITY_BACKGROUNDS.map(([key]) => key);
 

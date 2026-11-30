@@ -14,21 +14,27 @@ import {
   Sparkles,
   Maximize2,
   Minimize2,
+  ArrowRight,
+  Bell,
+  Eye,
+  FileText,
+  Megaphone,
+  ShieldCheck,
 } from 'lucide-react';
-import { CITIES, ISSUE_CATEGORIES, VERIFIED_AMENITIES } from '../data/seedData';
-import { getMunicipalityByCityId } from '../data/wardsData';
-import { filterComplaints } from '../lib/complaintFilters';
+import { CITIES, VERIFIED_AMENITIES } from '../data/seedData';
 import {
   MapViewportController,
   createAmenityMarkerIcon,
   createIssueMarkerIcon,
 } from '../components/MapHelpers';
 import CitizenReportDrawer from '../components/CitizenReportDrawer';
-import ParkingRateChecker from '../components/ParkingRateChecker';
-import ComplaintFilters from '../components/ComplaintFilters';
+import { LogoMark } from '../components/NagarLensLogo';
 import { useAuth } from '../context/AuthContext';
 import { subscribeToCitizenIssues } from '../services/civicStore';
 
+// Scroll-wheel zoom only works when the map is maximized, so scrolling the
+// page never zooms the map by accident. On touch screens, one-finger drag
+// is also disabled while compact so the page can still be scrolled.
 function MapInteractionController({ expanded }) {
   const map = useMap();
 
@@ -52,42 +58,51 @@ function MapInteractionController({ expanded }) {
   return null;
 }
 
+// City photos for the hero banner (files live in /public). Cities without a
+// photo (Ranchi, "All") fall back to the village image.
 const HERO_IMAGES = {
   Kolkata: '/hero-kolkata.jpg',
   Patna: '/hero-patna.jpg',
   Haldia: '/hero-haldia.jpg',
+  Ranchi: '/hero-ranchi.jpg',
+  all: '/Eastern-cities-hero.jpg',
+  
 };
 const HERO_LAYERS = [
   ['default', '/village-bg.jpg'],
   ['Kolkata', HERO_IMAGES.Kolkata],
   ['Patna', HERO_IMAGES.Patna],
   ['Haldia', HERO_IMAGES.Haldia],
+  ['Ranchi', HERO_IMAGES.Ranchi],
+  ['all', HERO_IMAGES.all],
 ];
+
+const HEX_CLIP = 'polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0% 50%)';
 
 const TABS = [
   {
     id: 'amenities',
     label: 'Verified Washrooms & Official Parking Rates',
     shortLabel: 'Washrooms & Parking',
-    icon: Toilet,
+    icon: Car,
   },
   {
     id: 'report',
     label: 'Report Civic Issue',
     shortLabel: 'Report Issue',
-    icon: AlertOctagon,
+    icon: Megaphone,
   },
   {
     id: 'monsoon',
     label: 'Monsoon Drain & Flood Watch',
     shortLabel: 'Monsoon Watch',
-    icon: Droplets,
+    icon: Eye,
   },
   {
     id: 'my_reports',
     label: 'My Reports',
     shortLabel: 'My Reports',
-    icon: ClipboardList,
+    icon: FileText,
   },
 ];
 
@@ -95,16 +110,11 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
   const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState('amenities');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [prefillReport, setPrefillReport] = useState(null);
   const [myReports, setMyReports] = useState([]);
   const [mapExpanded, setMapExpanded] = useState(false);
-
-  // Real-time map issue filters
-  const [wardFilter, setWardFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('all');
-
   const heroKey = HERO_IMAGES[selectedCity] ? selectedCity : 'default';
 
+  // While the map is maximized: lock page scroll and let Esc close it
   useEffect(() => {
     if (!mapExpanded) return;
     const prevOverflow = document.body.style.overflow;
@@ -135,23 +145,15 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
     return CITIES.find((c) => c.id === selectedCity) || CITIES[1];
   }, [selectedCity]);
 
-  const activeMunicipalityId = useMemo(() => {
-    return getMunicipalityByCityId(selectedCity)?.id || 'kolkata';
-  }, [selectedCity]);
-
   const filteredAmenities = useMemo(() => {
     if (selectedCity === 'all') return VERIFIED_AMENITIES;
     return VERIFIED_AMENITIES.filter((a) => a.city === selectedCity);
   }, [selectedCity]);
 
   const cityIssues = useMemo(() => {
-    const muniId = selectedCity === 'all' ? 'all' : getMunicipalityByCityId(selectedCity)?.id || 'all';
-    return filterComplaints(issues, {
-      municipalityId: muniId,
-      wardNo: wardFilter,
-      category: categoryFilter,
-    });
-  }, [issues, selectedCity, wardFilter, categoryFilter]);
+    if (selectedCity === 'all') return issues;
+    return issues.filter((i) => i.city === selectedCity);
+  }, [issues, selectedCity]);
 
   const filteredIssues = useMemo(() => {
     if (activeTab === 'monsoon') {
@@ -181,10 +183,64 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
     };
   }, [cityIssues, filteredAmenities, myReports]);
 
+  const kpiCards = [
+    {
+      key: 'amenities',
+      tab: 'amenities',
+      Icon: MapPin,
+      Deco: Toilet,
+      tag: 'Map',
+      value: stats.amenitiesCount,
+      title: 'Washrooms & Parking',
+      sub: 'Official municipal rates',
+      card: 'border-emerald-400/70 from-emerald-600/80 via-emerald-800/80 to-emerald-950/90 shadow-[0_0_24px_rgba(16,185,129,0.28)]',
+      chip: 'bg-emerald-400/25 text-emerald-200',
+      tagColor: 'text-emerald-300',
+    },
+    {
+      key: 'monsoon',
+      tab: 'monsoon',
+      Icon: Bell,
+      Deco: Droplets,
+      tag: 'Watch',
+      value: stats.monsoonCount,
+      title: 'Monsoon Chokepoints',
+      sub: 'Drain & flood alerts',
+      card: 'border-amber-400/70 from-amber-600/80 via-amber-800/80 to-amber-950/90 shadow-[0_0_24px_rgba(245,158,11,0.28)]',
+      chip: 'bg-amber-400/25 text-amber-200',
+      tagColor: 'text-amber-300',
+    },
+    {
+      key: 'report',
+      tab: 'report',
+      Icon: AlertTriangle,
+      Deco: AlertTriangle,
+      tag: 'Report',
+      value: stats.criticalCount,
+      title: 'Critical Hazards',
+      sub: `${stats.openCount} active city issues`,
+      card: 'border-rose-400/60 from-rose-700/80 via-rose-900/80 to-rose-950/90 shadow-[0_0_24px_rgba(244,63,94,0.25)]',
+      chip: 'bg-rose-400/25 text-rose-200',
+      tagColor: 'text-rose-300',
+    },
+    {
+      key: 'my_reports',
+      tab: 'my_reports',
+      Icon: ClipboardList,
+      Deco: ClipboardList,
+      tag: 'Track',
+      value: stats.myReportsCount,
+      title: 'My Submitted Reports',
+      sub: 'Live status & After-photos',
+      card: 'border-indigo-400/60 from-indigo-600/80 via-indigo-800/80 to-indigo-950/90 shadow-[0_0_24px_rgba(99,102,241,0.28)]',
+      chip: 'bg-indigo-400/25 text-indigo-200',
+      tagColor: 'text-indigo-300',
+    },
+  ];
+
   const handleTabClick = (tabId, scrollToMap = false) => {
     setActiveTab(tabId);
     setMapExpanded(false);
-    if (tabId !== 'report') setPrefillReport(null);
     setDrawerOpen(tabId === 'report');
     if (scrollToMap) {
       const el = document.getElementById('civic-map-section');
@@ -192,29 +248,24 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
     }
   };
 
-  const handleReportOvercharge = (payload) => {
-    setPrefillReport(payload);
-    setActiveTab('report');
-    setDrawerOpen(true);
-  };
-
-  const filterCategories = useMemo(() => {
-    const base = ISSUE_CATEGORIES.filter((c) => c.id !== 'overcharge_flag');
-    if (!base.some((c) => c.id === 'parking_overcharge')) {
-      base.push({ id: 'parking_overcharge', label: 'Parking Overcharge' });
-    }
-    return base;
-  }, []);
-
   return (
-    <div className="flex flex-col bg-transparent transition-colors duration-200 pb-20">
+    <div className="flex flex-col bg-transparent transition-colors duration-200">
       {/* 1. Citizen Civic Overview Dashboard */}
       <section className="px-3 sm:px-6 pt-3">
         <div className="max-w-6xl mx-auto space-y-3">
-          <div className="relative overflow-hidden rounded-3xl bg-[#0F3D22] border border-white/20 shadow-xl text-white">
+          {/* Hero: brand + city photo with a curved glossy edge */}
+          <div className="relative overflow-hidden rounded-[28px] border border-emerald-300/25 bg-linear-to-br from-[#031F16] via-[#05402B] to-[#0B6B45] shadow-2xl text-white">
             <div
               aria-hidden="true"
-              className="absolute inset-y-0 right-0 w-full lg:w-[62%] pointer-events-none opacity-35 lg:opacity-100"
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(60% 90% at 0% 100%, rgba(74,222,128,0.30), transparent 60%), radial-gradient(40% 60% at 55% 0%, rgba(255,255,255,0.10), transparent 70%)',
+              }}
+            />
+
+            <div
+              className="absolute inset-y-0 right-0 w-full lg:w-[58%] overflow-hidden pointer-events-none opacity-35 lg:opacity-100 lg:border-l lg:border-y border-white/25 lg:[border-radius:18%_0_0_18%/50%_0_0_50%]"
             >
               {HERO_LAYERS.map(([key, src]) => (
                 <img
@@ -226,39 +277,59 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                   }`}
                 />
               ))}
-              <div className="absolute inset-0 bg-linear-to-r from-[#0F3D22] via-[#0F3D22]/50 to-transparent" />
+              <div className="absolute inset-y-0 left-0 w-1/4 bg-linear-to-r from-[#05402B]/70 to-transparent" />
+
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-2 pointer-events-auto">
+                {['all','Kolkata', 'Patna', 'Haldia', 'Ranchi'].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    /*aria-label={`Show ${c}`} */
+                    aria-label={`Show ${c === 'all' ? 'All Eastern Cities' : c}`}
+                    onClick={() => onCityChange(c)}
+                    className={`rounded-full transition-all cursor-pointer ${
+                      heroKey === c
+                        ? 'w-3 h-2 bg-emerald-400'
+                        : 'w-2 h-2 bg-white/50 hover:bg-white/80'
+                    }`}
+                  />
+                ))}
+              </div>
             </div>
 
-            <div className="relative z-10 max-w-2xl px-5 sm:px-7 py-6 sm:py-7 space-y-3">
-              <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-emerald-500/25 text-emerald-100 border border-emerald-300/30 px-3 py-1 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
-                Welcome, {currentUser?.name} · {currentUser?.ward || cityConfig.name}
-              </span>
-              <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                NagarLens · Safe City Map &{' '}
-                <span className="text-amber-300">Citizen Civic Desk</span>
-              </h1>
-              <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-xl">
-                Smart Civic & Fare Accountability. Explore verified washrooms and official parking
-                rates, monitor monsoon drain chokepoints, raise complaints in Bengali, Hindi, or
-                English, and track your submitted tickets in real time.
+            <div className="relative z-10 max-w-xl px-5 sm:px-8 py-6 sm:py-8 space-y-3">
+              <div className="flex items-center gap-3">
+                <LogoMark gid="nl-hero" className="w-16 h-12 sm:w-20 sm:h-14 shrink-0" />
+                <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight leading-none">
+                  Nagar<span className="text-emerald-400">Lens</span>
+                </h1>
+              </div>
+              <p className="font-display text-lg sm:text-xl font-semibold text-emerald-300">
+                Smart Civic & Fare Accountability
+              </p>
+              <p className="text-xs sm:text-sm text-white/85 leading-relaxed max-w-md">
+                Explore verified washrooms and official parking rates, monitor monsoon drain
+                chokepoints, raise complaints in Bengali, Hindi, or English, and track your
+                submitted tickets in real time.
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => handleTabClick('report', true)}
-                  className="inline-flex items-center gap-2 bg-white text-[#14532d] hover:bg-amber-50 text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
+                  className="inline-flex items-center gap-2 bg-white text-[#14532d] hover:bg-emerald-50 text-xs sm:text-sm font-bold px-5 py-2.5 rounded-full shadow-lg transition-all hover:-translate-y-0.5 cursor-pointer"
                 >
-                  <AlertOctagon className="w-4 h-4" />
+                  <ShieldCheck className="w-4 h-4" />
                   Raise Complaint
+                  <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => handleTabClick('my_reports', true)}
-                  className="inline-flex items-center gap-2 border border-white/60 hover:bg-white/15 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 border border-white/50 hover:bg-white/10 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full transition-all cursor-pointer"
                 >
-                  <ClipboardList className="w-4 h-4" />
+                  <FileText className="w-4 h-4" />
                   My Reports ({stats.myReportsCount})
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -266,126 +337,48 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
 
           {/* 4 Citizen Dashboard KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={() => handleTabClick('amenities', true)}
-              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-emerald-200/70 dark:border-emerald-400/20 bg-linear-to-br from-emerald-100/90 via-emerald-50/80 to-white/60 dark:from-emerald-900/55 dark:via-emerald-950/45 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
-            >
-              <Toilet
-                aria-hidden="true"
-                className="absolute -bottom-4 -right-3 w-24 h-24 text-emerald-600/15 dark:text-emerald-300/10 pointer-events-none"
-              />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between">
-                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-emerald-500/15 flex items-center justify-center">
-                    <Toilet className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            {kpiCards.map(({ key, tab, Icon, Deco, tag, value, title, sub, card, chip, tagColor }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleTabClick(tab, true)}
+                className={`relative overflow-hidden text-left rounded-2xl p-4 border bg-linear-to-br text-white shadow-lg hover:-translate-y-1 transition-all cursor-pointer ${card}`}
+              >
+                <Deco
+                  aria-hidden="true"
+                  className="absolute -bottom-3 -right-3 w-24 h-24 text-white/10 pointer-events-none"
+                />
+                <div className="relative z-10">
+                  <div className="flex items-start justify-between">
+                    <span
+                      className={`w-11 h-11 flex items-center justify-center ${chip}`}
+                      style={{ clipPath: HEX_CLIP }}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className={`text-[10px] font-bold uppercase tracking-wider ${tagColor}`}>
+                      {tag} →
+                    </span>
                   </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                    Map →
-                  </span>
+                  <p className="font-display text-3xl font-extrabold mt-2 leading-none">{value}</p>
+                  <p className="text-sm font-semibold mt-1">{title}</p>
+                  <p className="text-[11px] text-white/70 mt-0.5">{sub}</p>
                 </div>
-                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.amenitiesCount}</p>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Washrooms & Parking
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Official municipal ₹ rates
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('monsoon', true)}
-              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-orange-200/70 dark:border-orange-400/20 bg-linear-to-br from-orange-100/90 via-amber-50/80 to-white/60 dark:from-orange-900/50 dark:via-orange-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
-            >
-              <Droplets
-                aria-hidden="true"
-                className="absolute -bottom-4 -right-3 w-24 h-24 text-orange-500/15 dark:text-orange-300/10 pointer-events-none"
-              />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between">
-                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-amber-500/15 flex items-center justify-center">
-                    <Droplets className="w-5 h-5 text-orange-600 dark:text-amber-400" />
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-orange-700 dark:text-amber-400">
-                    Watch →
-                  </span>
-                </div>
-                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.monsoonCount}</p>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Monsoon Chokepoints
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Drain & flood alerts
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('report', true)}
-              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-rose-200/70 dark:border-rose-400/20 bg-linear-to-br from-rose-100/90 via-rose-50/80 to-white/60 dark:from-rose-900/50 dark:via-rose-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
-            >
-              <AlertTriangle
-                aria-hidden="true"
-                className="absolute -bottom-4 -right-3 w-24 h-24 text-rose-500/15 dark:text-rose-300/10 pointer-events-none"
-              />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between">
-                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-red-500/15 flex items-center justify-center">
-                    <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-red-700 dark:text-red-400">
-                    Report →
-                  </span>
-                </div>
-                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.criticalCount}</p>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Critical Hazards
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {stats.openCount} active city issues
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabClick('my_reports', true)}
-              className="relative overflow-hidden text-left rounded-2xl p-3.5 border border-indigo-200/70 dark:border-indigo-400/20 bg-linear-to-br from-indigo-100/90 via-indigo-50/80 to-white/60 dark:from-indigo-900/50 dark:via-indigo-950/40 dark:to-slate-950/40 backdrop-blur-sm shadow-lg text-slate-900 dark:text-white hover:-translate-y-1 transition-all cursor-pointer"
-            >
-              <ClipboardList
-                aria-hidden="true"
-                className="absolute -bottom-4 -right-3 w-24 h-24 text-indigo-500/15 dark:text-indigo-300/10 pointer-events-none"
-              />
-              <div className="relative z-10">
-                <div className="flex items-center justify-between">
-                  <div className="w-9 h-9 rounded-xl bg-white/80 dark:bg-indigo-500/15 flex items-center justify-center">
-                    <ClipboardList className="w-5 h-5 text-indigo-600 dark:text-indigo-300" />
-                  </div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                    Track →
-                  </span>
-                </div>
-                <p className="font-display text-2xl font-extrabold mt-1.5">{stats.myReportsCount}</p>
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  My Submitted Reports
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Live status & After-photos
-                </p>
-              </div>
-            </button>
+              </button>
+            ))}
           </div>
         </div>
       </section>
 
       {/* 2. Interactive Map / My Reports Section */}
-      <section id="civic-map-section" className="relative w-full bg-transparent mt-3">
+      <section
+        id="civic-map-section"
+        className="relative w-full bg-transparent mt-3"
+      >
+        {/* Top Filter Tabs */}
         <div className="sticky top-[88px] sm:top-[96px] z-20 px-3 sm:px-6 pt-3 pointer-events-none">
           <div className="max-w-6xl mx-auto space-y-2.5">
-            <div className="pointer-events-auto glass-card p-1.5 rounded-2xl grid grid-cols-2 md:grid-cols-4 gap-1.5">
+            <div className="pointer-events-auto glass-card p-1.5 rounded-2xl grid grid-cols-2 md:grid-cols-4 gap-1.5 md:gap-0 md:divide-x md:divide-slate-300/50 dark:md:divide-white/10">
               {TABS.map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -394,18 +387,23 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                     key={tab.id}
                     type="button"
                     onClick={() => handleTabClick(tab.id, false)}
-                    className={`flex items-center justify-center gap-2 px-2.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                      isActive ? 'justify-between' : 'justify-center'
+                    } ${
                       isActive
-                        ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/20'
+                        ? 'bg-linear-to-r from-emerald-500 to-green-500 text-white ring-1 ring-emerald-300/40 shadow-[0_0_20px_rgba(16,185,129,0.55)]'
                         : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
-                      }`}
-                    />
-                    <span className="truncate">{tab.shortLabel}</span>
+                    <span className="inline-flex items-center gap-2 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          isActive ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'
+                        }`}
+                      />
+                      <span className="truncate">{tab.shortLabel}</span>
+                    </span>
+                    {isActive && <ArrowRight className="w-4 h-4 shrink-0" />}
                   </button>
                 );
               })}
@@ -421,29 +419,14 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                       onClick={() => onCityChange(c.id)}
                       className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-all cursor-pointer shadow-xs ${
                         selectedCity === c.id
-                          ? 'bg-emerald-500 text-white border-emerald-600'
-                          : 'bg-white/70 dark:bg-white/10 backdrop-blur-sm text-slate-800 dark:text-slate-100 border-slate-300/70 dark:border-white/20 hover:border-emerald-400'
+                          ? 'bg-emerald-500/90 text-white border-emerald-300/60 shadow-[0_0_14px_rgba(16,185,129,0.5)]'
+                          : 'bg-slate-900/70 backdrop-blur-sm text-white border-white/15 hover:border-emerald-400'
                       }`}
                     >
                       {c.id === 'all' ? 'All WB·BR·JH' : c.id}
                     </button>
                   ))}
                 </div>
-
-                {(activeTab === 'report' || activeTab === 'monsoon') && (
-                  <div className="pointer-events-auto glass-card px-3 py-1.5 rounded-2xl">
-                    <ComplaintFilters
-                      city={selectedCity}
-                      onCityChange={onCityChange}
-                      showMunicipality={false}
-                      wardNo={wardFilter}
-                      onWardNoChange={setWardFilter}
-                      category={categoryFilter}
-                      onCategoryChange={setCategoryFilter}
-                      categories={filterCategories}
-                    />
-                  </div>
-                )}
 
                 {activeTab === 'monsoon' && (
                   <div className="pointer-events-auto bg-slate-900/95 text-white px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 shadow-lg">
@@ -456,7 +439,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           </div>
         </div>
 
-        {/* My Reports Tab */}
+        {/* My Reports Tab (Scoped to citizenUid == currentUser.uid) */}
         {activeTab === 'my_reports' ? (
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -543,6 +526,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                       </p>
                     )}
 
+                    {/* Before & Officer's After Resolution Photo */}
                     <div className="grid grid-cols-2 gap-2.5 pt-1">
                       <div className="space-y-1">
                         <span className="text-[10px] font-bold uppercase text-slate-400">
@@ -754,6 +738,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                 ))}
             </MapContainer>
 
+            {/* Cheap dark-mode tint (replaces the heavy CSS filter on map tiles) */}
             <div className="hidden dark:block absolute inset-0 z-[500] pointer-events-none bg-[#0E2016]/25" />
 
             <button
@@ -783,14 +768,6 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           </div>
         )}
 
-        {/* 3. Instant Parking Fee Overcharge Checker Widget */}
-        <div className="max-w-6xl mx-auto px-3 sm:px-6 mt-5">
-          <ParkingRateChecker
-            defaultMunicipalityId={activeMunicipalityId}
-            onReport={handleReportOvercharge}
-          />
-        </div>
-
         {/* Bottom Report Drawer */}
         <CitizenReportDrawer
           isOpen={drawerOpen}
@@ -798,7 +775,6 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           onClose={() => setDrawerOpen(false)}
           defaultCity={selectedCity}
           mapCenter={cityConfig.center}
-          prefillData={prefillReport}
           onIssueCreated={() => setActiveTab('my_reports')}
         />
       </section>
