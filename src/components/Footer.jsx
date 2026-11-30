@@ -17,11 +17,14 @@ export default function Footer() {
           <div className="inline-flex items-center gap-2 bg-slate-900 border border-slate-800 px-3.5 py-2 rounded-xl">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
             <span className="font-display font-bold text-base text-white tracking-tight">
-              NagarSeva<span className="text-emerald-400">.</span>
+              NagarLens<span className="text-emerald-400">.</span>
             </span>
           </div>
+          <p className="text-xs font-semibold text-emerald-400">
+            Smart Civic & Fare Accountability
+          </p>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Unified Urban & Civic Innovation grid serving municipalities across{' '}
+            Unified urban and civic grid serving municipalities across{' '}
             <strong className="text-slate-200">West Bengal, Bihar, and Jharkhand</strong>.
             Real-time monsoon drain watch, verified public amenities, and AI-assisted ward triage.
           </p>
@@ -158,7 +161,7 @@ export default function Footer() {
       {/* Bottom Legal Bar */}
       <div className="border-t border-slate-900 bg-slate-950/90 px-4 sm:px-6 py-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-500">
-          <p>© {new Date().getFullYear()} NagarSeva Eastern Civic Grid. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} NagarLens. Smart Civic & Fare Accountability. All rights reserved.</p>
           <p>
             Powered by OpenStreetMap · GeoFire · Cloud Firestore · Firebase AI Logic
           </p>

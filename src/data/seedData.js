@@ -61,7 +61,7 @@ function makeSvgThumb(title, bgHex, accentHex, badge) {
     <rect x="28" y="28" width="140" height="28" rx="14" fill="${accentHex}" opacity="0.9"/>
     <text x="98" y="47" font-family="sans-serif" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">${badge}</text>
     <text x="28" y="160" font-family="sans-serif" font-size="22" font-weight="700" fill="#ffffff">${title}</text>
-    <text x="28" y="190" font-family="sans-serif" font-size="13" fill="#cbd5e1">Geo-tagged Field Evidence · NagarSeva</text>
+    <text x="28" y="190" font-family="sans-serif" font-size="13" fill="#cbd5e1">Geo-tagged Field Evidence · NagarLens</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
@@ -372,9 +372,7 @@ const EXTRA_AMENITIES = [
   // Kolkata
   ['Kolkata', 'WC', 'Howrah Station Public Washroom', 'KMC Ward 1', 22.5839, 88.3426, 4.1, '₹5 per use', '24 hrs'],
   ['Kolkata', 'WC', 'Sealdah Station Washroom Block', 'KMC Ward 48', 22.5686, 88.3700, 4.0, '₹5 per use', '5 AM – 11 PM'],
-  ['Kolkata', 'WC', 'Esplanade Metro Washroom', 'KMC Ward 45', 22.5675, 88.3517, 4.3, '₹5 per use', '6 AM – 10 PM'],
   ['Kolkata', 'WC', 'Gariahat Market Washroom', 'KMC Ward 68', 22.5181, 88.3660, 4.2, '₹5 per use · Free for seniors', '7 AM – 9 PM'],
-  ['Kolkata', 'P', 'Park Street Multi-level Parking', 'KMC Ward 63', 22.5535, 88.3517, 4.4, '₹40 per 4 hrs', '24 hrs'],
   ['Kolkata', 'P', 'Victoria Memorial Parking', 'KMC Ward 63', 22.5448, 88.3426, 4.5, '₹30 per 4 hrs · ₹10 extra hr', '6 AM – 8 PM'],
   ['Kolkata', 'P', 'Salt Lake Sector V Parking', 'Bidhannagar Ward 9', 22.5760, 88.4330, 4.3, '₹20 per 4 hrs', '24 hrs'],
   ['Kolkata', 'P', 'New Market Parking', 'KMC Ward 45', 22.5603, 88.3523, 4.0, '₹30 per 4 hrs', '8 AM – 10 PM'],
@@ -392,7 +390,6 @@ const EXTRA_AMENITIES = [
   ['Patna', 'P', 'Patna Museum Parking', 'PMC Ward 32', 25.6097, 85.1300, 4.4, '₹20 per 4 hrs', '9 AM – 6 PM'],
   ['Patna', 'P', 'Takht Sri Patna Sahib Parking', 'PMC Ward 1', 25.6170, 85.2000, 4.5, 'Free for devotees', '5 AM – 10 PM'],
   // Ranchi
-  ['Ranchi', 'WC', 'Albert Ekka Chowk Washroom', 'RMC Ward 18', 23.3680, 85.3235, 4.0, '₹5 per use', '6 AM – 10 PM'],
   ['Ranchi', 'WC', 'Ranchi Junction Washroom', 'RMC Ward 22', 23.3563, 85.3271, 4.1, '₹5 per use', '24 hrs'],
   ['Ranchi', 'WC', 'Ranchi Lake Washroom', 'RMC Ward 12', 23.3727, 85.3096, 4.2, '₹5 per use', '6 AM – 8 PM'],
   ['Ranchi', 'P', 'Firayalal Chowk Parking', 'RMC Ward 19', 23.3648, 85.3262, 4.2, '₹20 per 4 hrs', '24 hrs'],

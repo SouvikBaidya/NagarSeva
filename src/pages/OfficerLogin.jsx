@@ -81,13 +81,13 @@ export default function OfficerLogin() {
         <div className="bg-slate-950 text-white px-6 py-5 space-y-1 border-b border-slate-800">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
             <ShieldCheck className="w-3.5 h-3.5" />
-            Municipal Ward Officer Portal
+            NagarLens · Municipal Ward Officer Portal
           </div>
           <h1 className="font-display text-xl font-extrabold">
             Official Operations Sign-In
           </h1>
           <p className="text-xs text-slate-300">
-            Restricted to authorized municipal engineers & ward triage officers.
+            Smart Civic & Fare Accountability. Restricted to authorized municipal engineers and ward triage officers.
           </p>
         </div>
 

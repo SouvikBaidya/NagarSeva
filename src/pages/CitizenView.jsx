@@ -15,19 +15,20 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { CITIES, VERIFIED_AMENITIES } from '../data/seedData';
+import { CITIES, ISSUE_CATEGORIES, VERIFIED_AMENITIES } from '../data/seedData';
+import { getMunicipalityByCityId } from '../data/wardsData';
+import { filterComplaints } from '../lib/complaintFilters';
 import {
   MapViewportController,
   createAmenityMarkerIcon,
   createIssueMarkerIcon,
 } from '../components/MapHelpers';
 import CitizenReportDrawer from '../components/CitizenReportDrawer';
+import ParkingRateChecker from '../components/ParkingRateChecker';
+import ComplaintFilters from '../components/ComplaintFilters';
 import { useAuth } from '../context/AuthContext';
 import { subscribeToCitizenIssues } from '../services/civicStore';
 
-// Scroll-wheel zoom only works when the map is maximized, so scrolling the
-// page never zooms the map by accident. On touch screens, one-finger drag
-// is also disabled while compact so the page can still be scrolled.
 function MapInteractionController({ expanded }) {
   const map = useMap();
 
@@ -51,8 +52,6 @@ function MapInteractionController({ expanded }) {
   return null;
 }
 
-// City photos for the hero banner (files live in /public). Cities without a
-// photo (Ranchi, "All") fall back to the village image.
 const HERO_IMAGES = {
   Kolkata: '/hero-kolkata.jpg',
   Patna: '/hero-patna.jpg',
@@ -96,11 +95,16 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
   const { currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState('amenities');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [prefillReport, setPrefillReport] = useState(null);
   const [myReports, setMyReports] = useState([]);
   const [mapExpanded, setMapExpanded] = useState(false);
+
+  // Real-time map issue filters
+  const [wardFilter, setWardFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
   const heroKey = HERO_IMAGES[selectedCity] ? selectedCity : 'default';
 
-  // While the map is maximized: lock page scroll and let Esc close it
   useEffect(() => {
     if (!mapExpanded) return;
     const prevOverflow = document.body.style.overflow;
@@ -131,15 +135,23 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
     return CITIES.find((c) => c.id === selectedCity) || CITIES[1];
   }, [selectedCity]);
 
+  const activeMunicipalityId = useMemo(() => {
+    return getMunicipalityByCityId(selectedCity)?.id || 'kolkata';
+  }, [selectedCity]);
+
   const filteredAmenities = useMemo(() => {
     if (selectedCity === 'all') return VERIFIED_AMENITIES;
     return VERIFIED_AMENITIES.filter((a) => a.city === selectedCity);
   }, [selectedCity]);
 
   const cityIssues = useMemo(() => {
-    if (selectedCity === 'all') return issues;
-    return issues.filter((i) => i.city === selectedCity);
-  }, [issues, selectedCity]);
+    const muniId = selectedCity === 'all' ? 'all' : getMunicipalityByCityId(selectedCity)?.id || 'all';
+    return filterComplaints(issues, {
+      municipalityId: muniId,
+      wardNo: wardFilter,
+      category: categoryFilter,
+    });
+  }, [issues, selectedCity, wardFilter, categoryFilter]);
 
   const filteredIssues = useMemo(() => {
     if (activeTab === 'monsoon') {
@@ -172,6 +184,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
   const handleTabClick = (tabId, scrollToMap = false) => {
     setActiveTab(tabId);
     setMapExpanded(false);
+    if (tabId !== 'report') setPrefillReport(null);
     setDrawerOpen(tabId === 'report');
     if (scrollToMap) {
       const el = document.getElementById('civic-map-section');
@@ -179,12 +192,25 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
     }
   };
 
+  const handleReportOvercharge = (payload) => {
+    setPrefillReport(payload);
+    setActiveTab('report');
+    setDrawerOpen(true);
+  };
+
+  const filterCategories = useMemo(() => {
+    const base = ISSUE_CATEGORIES.filter((c) => c.id !== 'overcharge_flag');
+    if (!base.some((c) => c.id === 'parking_overcharge')) {
+      base.push({ id: 'parking_overcharge', label: 'Parking Overcharge' });
+    }
+    return base;
+  }, []);
+
   return (
-    <div className="flex flex-col bg-transparent transition-colors duration-200">
+    <div className="flex flex-col bg-transparent transition-colors duration-200 pb-20">
       {/* 1. Citizen Civic Overview Dashboard */}
       <section className="px-3 sm:px-6 pt-3">
         <div className="max-w-6xl mx-auto space-y-3">
-          {/* City hero banner: the photo changes with the selected city */}
           <div className="relative overflow-hidden rounded-3xl bg-[#0F3D22] border border-white/20 shadow-xl text-white">
             <div
               aria-hidden="true"
@@ -209,13 +235,13 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                 Welcome, {currentUser?.name} · {currentUser?.ward || cityConfig.name}
               </span>
               <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                Safe City Map &{' '}
+                NagarLens · Safe City Map &{' '}
                 <span className="text-amber-300">Citizen Civic Desk</span>
               </h1>
               <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-xl">
-                Explore verified washrooms & official parking rates, monitor monsoon drain
-                chokepoints, raise complaints in Bengali, Hindi, or English, and track your
-                submitted tickets in real time.
+                Smart Civic & Fare Accountability. Explore verified washrooms and official parking
+                rates, monitor monsoon drain chokepoints, raise complaints in Bengali, Hindi, or
+                English, and track your submitted tickets in real time.
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <button
@@ -356,11 +382,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
       </section>
 
       {/* 2. Interactive Map / My Reports Section */}
-      <section
-        id="civic-map-section"
-        className="relative w-full bg-transparent mt-3"
-      >
-        {/* Top Filter Tabs */}
+      <section id="civic-map-section" className="relative w-full bg-transparent mt-3">
         <div className="sticky top-[88px] sm:top-[96px] z-20 px-3 sm:px-6 pt-3 pointer-events-none">
           <div className="max-w-6xl mx-auto space-y-2.5">
             <div className="pointer-events-auto glass-card p-1.5 rounded-2xl grid grid-cols-2 md:grid-cols-4 gap-1.5">
@@ -408,6 +430,21 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                   ))}
                 </div>
 
+                {(activeTab === 'report' || activeTab === 'monsoon') && (
+                  <div className="pointer-events-auto glass-card px-3 py-1.5 rounded-2xl">
+                    <ComplaintFilters
+                      city={selectedCity}
+                      onCityChange={onCityChange}
+                      showMunicipality={false}
+                      wardNo={wardFilter}
+                      onWardNoChange={setWardFilter}
+                      category={categoryFilter}
+                      onCategoryChange={setCategoryFilter}
+                      categories={filterCategories}
+                    />
+                  </div>
+                )}
+
                 {activeTab === 'monsoon' && (
                   <div className="pointer-events-auto bg-slate-900/95 text-white px-3.5 py-1.5 rounded-full text-xs font-semibold flex items-center gap-2 shadow-lg">
                     <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
@@ -419,7 +456,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           </div>
         </div>
 
-        {/* My Reports Tab (Scoped to citizenUid == currentUser.uid) */}
+        {/* My Reports Tab */}
         {activeTab === 'my_reports' ? (
           <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -506,7 +543,6 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                       </p>
                     )}
 
-                    {/* Before & Officer's After Resolution Photo */}
                     <div className="grid grid-cols-2 gap-2.5 pt-1">
                       <div className="space-y-1">
                         <span className="text-[10px] font-bold uppercase text-slate-400">
@@ -718,7 +754,6 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
                 ))}
             </MapContainer>
 
-            {/* Cheap dark-mode tint (replaces the heavy CSS filter on map tiles) */}
             <div className="hidden dark:block absolute inset-0 z-[500] pointer-events-none bg-[#0E2016]/25" />
 
             <button
@@ -748,6 +783,14 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           </div>
         )}
 
+        {/* 3. Instant Parking Fee Overcharge Checker Widget */}
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 mt-5">
+          <ParkingRateChecker
+            defaultMunicipalityId={activeMunicipalityId}
+            onReport={handleReportOvercharge}
+          />
+        </div>
+
         {/* Bottom Report Drawer */}
         <CitizenReportDrawer
           isOpen={drawerOpen}
@@ -755,6 +798,7 @@ export default function CitizenView({ issues, selectedCity, onCityChange }) {
           onClose={() => setDrawerOpen(false)}
           defaultCity={selectedCity}
           mapCenter={cityConfig.center}
+          prefillData={prefillReport}
           onIssueCreated={() => setActiveTab('my_reports')}
         />
       </section>

@@ -11,15 +11,20 @@ import {
   Search,
   Sparkles,
   Wrench,
+  IndianRupee,
 } from 'lucide-react';
 import { CITIES, ISSUE_CATEGORIES } from '../data/seedData';
+import { getMunicipalityByCityId } from '../data/wardsData';
+import { filterComplaints } from '../lib/complaintFilters';
 import { MapViewportController, createIssueMarkerIcon } from '../components/MapHelpers';
 import ResolveTicketModal from '../components/ResolveTicketModal';
+import ComplaintFilters from '../components/ComplaintFilters';
 import { seedKolkataAndHaldiaWards, updateIssueStatus } from '../services/civicStore';
 
 export default function OfficerDashboard({ issues, selectedCity, onCityChange }) {
   const [severityFilter, setSeverityFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [wardFilter, setWardFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIssueId, setSelectedIssueId] = useState(null);
@@ -28,8 +33,9 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
   const [seedMessage, setSeedMessage] = useState('');
 
   const cityScopedIssues = useMemo(() => {
-    if (selectedCity === 'all') return issues;
-    return issues.filter((i) => i.city === selectedCity);
+    const muniId =
+      selectedCity === 'all' ? 'all' : getMunicipalityByCityId(selectedCity)?.id || 'all';
+    return filterComplaints(issues, { municipalityId: muniId });
   }, [issues, selectedCity]);
 
   const kpis = useMemo(() => {
@@ -55,20 +61,29 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
   }, [cityScopedIssues]);
 
   const filteredQueue = useMemo(() => {
-    return cityScopedIssues.filter((issue) => {
+    const muniId =
+      selectedCity === 'all' ? 'all' : getMunicipalityByCityId(selectedCity)?.id || 'all';
+    const baseFiltered = filterComplaints(issues, {
+      municipalityId: muniId,
+      wardNo: wardFilter,
+      category: categoryFilter,
+    });
+
+    return baseFiltered.filter((issue) => {
       if (statusFilter === 'active' && issue.status === 'resolved') return false;
       if (statusFilter === 'resolved' && issue.status !== 'resolved') return false;
       if (severityFilter !== 'all' && issue.severity !== severityFilter) return false;
-      if (categoryFilter !== 'all' && issue.category !== categoryFilter) return false;
 
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const hay = `${issue.id} ${issue.ward} ${issue.city} ${issue.englishSummary} ${issue.citizenNote}`.toLowerCase();
+        const hay = `${issue.id} ${issue.ward} ${issue.wardArea || ''} ${issue.city} ${
+          issue.englishSummary
+        } ${issue.citizenNote}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [cityScopedIssues, statusFilter, severityFilter, categoryFilter, searchTerm]);
+  }, [issues, selectedCity, wardFilter, categoryFilter, statusFilter, severityFilter, searchTerm]);
 
   const mapFocus = useMemo(() => {
     if (selectedIssueId) {
@@ -78,6 +93,14 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
     const cityMeta = CITIES.find((c) => c.id === selectedCity) || CITIES[0];
     return { center: cityMeta.center, zoom: cityMeta.zoom };
   }, [selectedIssueId, cityScopedIssues, selectedCity]);
+
+  const filterCategories = useMemo(() => {
+    const base = ISSUE_CATEGORIES.filter((c) => c.id !== 'overcharge_flag');
+    if (!base.some((c) => c.id === 'parking_overcharge')) {
+      base.push({ id: 'parking_overcharge', label: 'Parking Overcharge' });
+    }
+    return base;
+  }, []);
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -100,29 +123,17 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
           <div>
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              Real-Time Municipal Triage
+              NagarLens · Real-Time Municipal Triage
             </div>
             <h1 className="font-display text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               Ward Officer Operations Console
             </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Smart Civic & Fare Accountability
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={selectedCity}
-              onChange={(e) => {
-                setSelectedIssueId(null);
-                onCityChange(e.target.value);
-              }}
-              className="text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-            >
-              {CITIES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-
             <button
               type="button"
               onClick={handleSeed}
@@ -208,8 +219,8 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
 
         {/* Split Operations Grid: Live Severity Map + Filterable Triage Queue */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Live Leaflet Map Color-Coded by Severity */}
-          <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col min-h-[420px] lg:h-[600px]">
+          {/* Live Leaflet Map */}
+          <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col min-h-[420px] lg:h-[640px]">
             <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
                 Live Ward Severity Map ({filteredQueue.length} pins)
@@ -299,7 +310,7 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
           </div>
 
           {/* Filterable Triage Queue */}
-          <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col lg:h-[600px] overflow-hidden">
+          <div className="lg:col-span-6 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs flex flex-col lg:h-[640px] overflow-hidden">
             {/* Queue Filters */}
             <div className="p-4 border-b border-slate-100 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -329,14 +340,29 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {/* Real-time Municipality, Ward Number, and Category Filters */}
+              <ComplaintFilters
+                city={selectedCity}
+                onCityChange={(val) => {
+                  setSelectedIssueId(null);
+                  onCityChange(val);
+                }}
+                showMunicipality={true}
+                wardNo={wardFilter}
+                onWardNoChange={setWardFilter}
+                category={categoryFilter}
+                onCategoryChange={setCategoryFilter}
+                categories={filterCategories}
+              />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="relative">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search ward or note..."
+                    placeholder="Search ward, area, or note..."
                     className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                   />
                 </div>
@@ -350,19 +376,6 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
                   <option value="critical">Critical Only</option>
                   <option value="high">High Only</option>
                   <option value="normal">Normal Only</option>
-                </select>
-
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200"
-                >
-                  <option value="all">All Categories</option>
-                  {ISSUE_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
                 </select>
               </div>
             </div>
@@ -419,6 +432,12 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
                               <span className="text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full">
                                 {issue.category.replace('_', ' ')}
                               </span>
+                              {issue.isOvercharged && (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold bg-red-600 text-white px-2 py-0.5 rounded-full">
+                                  <IndianRupee className="w-2.5 h-2.5" />
+                                  Paid ₹{issue.amountPaid} (Official ₹{issue.officialRate})
+                                </span>
+                              )}
                             </div>
                             <span className="text-[10px] font-mono text-slate-400 shrink-0">
                               #{issue.geohash?.slice(0, 7)}
@@ -445,10 +464,12 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
                               className="flex items-center gap-1.5 shrink-0"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {issue.status === 'open' && (
+                              {(issue.status === 'open' || issue.status === 'pending') && (
                                 <button
                                   type="button"
-                                  onClick={() => updateIssueStatus(issue.id, 'in_progress', issue.docId)}
+                                  onClick={() =>
+                                    updateIssueStatus(issue.id, 'in_progress', issue.docId)
+                                  }
                                   className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   <Wrench className="w-3 h-3" />
@@ -481,7 +502,7 @@ export default function OfficerDashboard({ issues, selectedCity, onCityChange })
         </div>
       </div>
 
-      {/* Resolve Ticket Modal requiring 'After' photo */}
+      {/* Resolve Ticket Modal */}
       <ResolveTicketModal
         issue={resolvingIssue}
         onClose={() => setResolvingIssue(null)}

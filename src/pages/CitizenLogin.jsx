@@ -60,10 +60,10 @@ export default function CitizenLogin() {
             Citizen Portal · WB · BR · JH
           </div>
           <h1 className="font-display text-xl font-extrabold">
-            {mode === 'login' ? 'Sign In to NagarSeva' : 'Create Citizen Account'}
+            {mode === 'login' ? 'Sign In to NagarLens' : 'Create Citizen Account'}
           </h1>
           <p className="text-xs text-slate-300">
-            Report civic issues, track your ward tickets, and view verified amenities.
+            Smart Civic & Fare Accountability. Report civic issues, track your ward tickets, and view verified amenities.
           </p>
         </div>
 

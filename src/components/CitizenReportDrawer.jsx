@@ -11,7 +11,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   X,
+  IndianRupee,
 } from 'lucide-react';
+import WardSelector from './WardSelector';
+import { getMunicipality, getMunicipalityByCityId } from '../data/wardsData';
 import { CITIES, ISSUE_CATEGORIES, SAMPLE_MULTILINGUAL_NOTES } from '../data/seedData';
 import { classifyCivicIssue } from '../lib/aiTriage';
 import { encodeGeohash } from '../lib/geohash';
@@ -24,12 +27,24 @@ export default function CitizenReportDrawer({
   onClose,
   defaultCity,
   mapCenter,
+  prefillData,
   onIssueCreated,
 }) {
   const { currentUser } = useAuth();
-  const [city, setCity] = useState(defaultCity && defaultCity !== 'all' ? defaultCity : 'Kolkata');
+  const initialMuni = getMunicipalityByCityId(defaultCity) || getMunicipality('kolkata');
+
+  const [city, setCity] = useState(initialMuni.cityId);
+  const [municipalityId, setMunicipalityId] = useState(initialMuni.id);
+  const [municipalityName, setMunicipalityName] = useState(initialMuni.name);
+  const [wardNo, setWardNo] = useState(null);
+  const [wardArea, setWardArea] = useState('');
   const [ward, setWard] = useState(currentUser?.ward || '');
-  const [category, setCategory] = useState('drain_chokepoint');
+
+  const [category, setCategory] = useState('waterlogging');
+  const [amountPaid, setAmountPaid] = useState('');
+  const [officialRate, setOfficialRate] = useState('');
+  const [isOvercharged, setIsOvercharged] = useState(false);
+
   const [coords, setCoords] = useState({
     lat: mapCenter?.[0] ?? 22.5512,
     lng: mapCenter?.[1] ?? 88.3529,
@@ -43,11 +58,43 @@ export default function CitizenReportDrawer({
   const [aiFeedback, setAiFeedback] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Apply prefilled overcharge data when triggered from ParkingRateChecker
   useEffect(() => {
-    if (defaultCity && defaultCity !== 'all') {
-      setCity(defaultCity);
+    if (!prefillData) return;
+    if (prefillData.category) setCategory(prefillData.category);
+    if (prefillData.municipalityId) {
+      const m = getMunicipality(prefillData.municipalityId);
+      if (m) {
+        setMunicipalityId(m.id);
+        setMunicipalityName(m.name);
+        setCity(m.cityId);
+      }
     }
-  }, [defaultCity]);
+    if (prefillData.amountPaid != null) setAmountPaid(String(prefillData.amountPaid));
+    if (prefillData.officialRate != null) setOfficialRate(String(prefillData.officialRate));
+    setIsOvercharged(Boolean(prefillData.isOvercharged));
+
+    if (prefillData.isOvercharged) {
+      setNote(
+        `Parking overcharge violation for ${prefillData.vehicleType || 'vehicle'} (${
+          prefillData.durationHours || 1
+        } hr): Charged ₹${prefillData.amountPaid} against official slab of ₹${
+          prefillData.officialRate
+        } (₹${prefillData.overchargeAmount} extra).`
+      );
+    }
+  }, [prefillData]);
+
+  useEffect(() => {
+    if (defaultCity && defaultCity !== 'all' && !prefillData) {
+      setCity(defaultCity);
+      const m = getMunicipalityByCityId(defaultCity);
+      if (m) {
+        setMunicipalityId(m.id);
+        setMunicipalityName(m.name);
+      }
+    }
+  }, [defaultCity, prefillData]);
 
   useEffect(() => {
     if (mapCenter?.[0] && mapCenter?.[1] && gpsStatus !== 'captured') {
@@ -109,6 +156,30 @@ export default function CitizenReportDrawer({
     setNote(SAMPLE_MULTILINGUAL_NOTES[lang]);
   };
 
+  const handleWardSelect = (sel) => {
+    const m = getMunicipality(sel.municipalityId);
+    if (m) {
+      setCity(m.cityId);
+      setMunicipalityId(m.id);
+      setMunicipalityName(m.name);
+    }
+    setWardNo(sel.wardNo ?? null);
+    setWardArea(sel.wardArea ?? '');
+    setWard(
+      sel.wardNo
+        ? `${m?.shortName || city} Ward ${sel.wardNo}${
+            sel.wardArea && sel.wardArea !== `Ward ${sel.wardNo}` ? ` (${sel.wardArea})` : ''
+          }`
+        : ''
+    );
+    if (sel.coordinates) {
+      setCoords(sel.coordinates);
+      setGpsStatus('captured');
+    }
+  };
+
+  const isParkingCategory = category === 'parking_overcharge' || category === 'overcharge_flag';
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
@@ -117,6 +188,11 @@ export default function CitizenReportDrawer({
       setErrorMsg('Please enter a note (Bengali, Hindi, or English) or attach a site photo.');
       return;
     }
+
+    const paidNum = amountPaid !== '' ? Number(amountPaid) : null;
+    const officialNum = officialRate !== '' ? Number(officialRate) : null;
+    const computedOvercharge =
+      isOvercharged || (paidNum != null && officialNum != null && paidNum > officialNum);
 
     setSubmitting(true);
     try {
@@ -132,11 +208,19 @@ export default function CitizenReportDrawer({
       const created = await createCivicIssue({
         city,
         state: cityMeta?.state || 'West Bengal',
+        municipalityId,
+        municipalityName,
+        wardNo,
+        wardArea,
         ward: ward.trim() || `${city} Ward Pin`,
-        category,
+        category: isParkingCategory ? 'parking_overcharge' : category,
         lat: coords.lat,
         lng: coords.lng,
         citizenNote: note.trim(),
+        description: note.trim(),
+        amountPaid: isParkingCategory ? paidNum : null,
+        officialRate: isParkingCategory ? officialNum : null,
+        isOvercharged: isParkingCategory ? computedOvercharge : false,
         citizenUid: currentUser?.uid,
         citizenName: currentUser?.name,
         photoFile,
@@ -152,6 +236,9 @@ export default function CitizenReportDrawer({
       });
 
       setNote('');
+      setAmountPaid('');
+      setOfficialRate('');
+      setIsOvercharged(false);
       setPhotoFile(null);
       setPhotoPreview(null);
       if (onIssueCreated) onIssueCreated(created);
@@ -163,6 +250,14 @@ export default function CitizenReportDrawer({
   };
 
   const currentGeohash = encodeGeohash(coords.lat, coords.lng);
+
+  // Ensure parking_overcharge is always selectable in category pills
+  const categoryOptions = ISSUE_CATEGORIES.some((c) => c.id === 'parking_overcharge')
+    ? ISSUE_CATEGORIES
+    : [
+        ...ISSUE_CATEGORIES.filter((c) => c.id !== 'overcharge_flag'),
+        { id: 'parking_overcharge', shortLabel: 'Parking Overcharge', label: 'Parking Overcharge' },
+      ];
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 pointer-events-none flex justify-center px-2 sm:px-4">
@@ -219,7 +314,7 @@ export default function CitizenReportDrawer({
         {isOpen && (
           <form
             onSubmit={handleSubmit}
-            className="p-4 sm:p-5 max-h-[70vh] overflow-y-auto space-y-4"
+            className="p-4 sm:p-5 max-h-[75vh] overflow-y-auto space-y-4"
           >
             {aiFeedback && (
               <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-100 space-y-1.5">
@@ -259,9 +354,9 @@ export default function CitizenReportDrawer({
               </div>
             )}
 
-            {/* Step 1: GPS & City/Ward */}
+            {/* Step 1: GPS & Cascading Municipality/Ward Selector */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
+              <div className="sm:col-span-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     1. GPS Coordinates
@@ -288,37 +383,13 @@ export default function CitizenReportDrawer({
                     #{currentGeohash.slice(0, 7)}
                   </span>
                 </div>
-                {gpsStatus === 'fallback' && (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
-                    Using map center coordinates (GPS unavailable in browser).
-                  </p>
-                )}
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  City & Ward
-                </span>
-                <div className="flex gap-2">
-                  <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-1/2 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  >
-                    {CITIES.filter((c) => c.id !== 'all').map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.id}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    value={ward}
-                    onChange={(e) => setWard(e.target.value)}
-                    placeholder="Ward / Landmark"
-                    className="w-1/2 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  />
-                </div>
+              <div className="sm:col-span-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                <WardSelector
+                  defaultMunicipalityId={municipalityId}
+                  onChange={handleWardSelect}
+                />
               </div>
             </div>
 
@@ -327,8 +398,8 @@ export default function CitizenReportDrawer({
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 2. Issue Category
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                {ISSUE_CATEGORIES.map((cat) => {
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {categoryOptions.map((cat) => {
                   const active = category === cat.id;
                   return (
                     <button
@@ -348,6 +419,44 @@ export default function CitizenReportDrawer({
               </div>
             </div>
 
+            {/* Optional Parking Overcharge Fare Fields */}
+            {isParkingCategory && (
+              <div className="p-3.5 rounded-2xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-800/70 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-red-700 dark:text-red-300">
+                  <IndianRupee className="w-3.5 h-3.5" />
+                  <span>Parking Fare Overcharge Details</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+                      Amount Paid (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={amountPaid}
+                      onChange={(e) => setAmountPaid(e.target.value)}
+                      placeholder="e.g. 50"
+                      className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
+                      Official Slab Rate (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={officialRate}
+                      onChange={(e) => setOfficialRate(e.target.value)}
+                      placeholder="e.g. 20"
+                      className="w-full text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-slate-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Step 3: Photo Upload + Multilingual Note */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <label className="sm:col-span-1 flex flex-col items-center justify-center p-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-emerald-400 bg-slate-50/70 dark:bg-slate-800/60 cursor-pointer transition-colors min-h-[112px]">
@@ -363,7 +472,7 @@ export default function CitizenReportDrawer({
                     <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                       Upload Photo
                     </p>
-                    <p className="text-[10px] text-slate-400">Firebase Storage</p>
+                    <p className="text-[10px] text-slate-400">Compressed Proof</p>
                   </div>
                 )}
                 <input

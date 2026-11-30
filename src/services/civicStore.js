@@ -5,7 +5,6 @@ import {
   onSnapshot,
   orderBy,
   query,
-  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -13,9 +12,10 @@ import {
 import { db, isFirebaseConfigured } from '../lib/firebase';
 import { encodeGeohash } from '../lib/geohash';
 import { buildSeedIssues } from '../data/seedData';
+import { getMunicipalityByCityId } from '../data/wardsData';
 
 const STORAGE_KEY = 'nagarseva_civic_issues_v1';
-const COLLECTION_NAME = 'civic_reports';
+const COLLECTION_NAME = 'complaints';
 const CHANNEL_NAME = 'nagarseva_civic_sync';
 const MAX_IMAGE_WIDTH = 640;
 const INITIAL_JPEG_QUALITY = 0.65;
@@ -52,11 +52,6 @@ function writeLocalIssues(issues) {
   }
 }
 
-/**
- * Resize and compress an image File on an HTML5 <canvas>
- * (max width 640px, JPEG quality 0.65, capped under ~150 KB)
- * and return a base64 data URL directly—bypassing Firebase Storage.
- */
 export async function compressImageToDataUrl(file) {
   if (!file) return null;
 
@@ -83,7 +78,6 @@ export async function compressImageToDataUrl(file) {
     let quality = INITIAL_JPEG_QUALITY;
     let dataUrl = canvas.toDataURL('image/jpeg', quality);
 
-    // Step down quality if the base64 string exceeds ~150 KB
     while (dataUrl.length > MAX_DATA_URL_BYTES * 1.37 && quality > 0.3) {
       quality = Number((quality - 0.1).toFixed(2));
       dataUrl = canvas.toDataURL('image/jpeg', quality);
@@ -96,19 +90,27 @@ export async function compressImageToDataUrl(file) {
 }
 
 function normalizeIssueDoc(id, data) {
-  const photo = data.beforePhotoUrl || data.photoUrl || null;
+  const photo = data.imageUrl || data.beforePhotoUrl || data.photoUrl || null;
+  const lat = data.coordinates?.lat ?? data.lat ?? 22.5726;
+  const lng = data.coordinates?.lng ?? data.lng ?? 88.3639;
+  const city = data.city || (data.municipalityId ? data.municipalityId.charAt(0).toUpperCase() + data.municipalityId.slice(1) : 'Kolkata');
+
   return {
     ...data,
     id: data.id || id,
     docId: id,
+    city,
+    lat: Number(lat),
+    lng: Number(lng),
+    coordinates: data.coordinates || { lat: Number(lat), lng: Number(lng) },
+    citizenNote: data.description ?? data.citizenNote ?? '',
+    description: data.description ?? data.citizenNote ?? '',
+    imageUrl: photo,
     beforePhotoUrl: photo,
     photoUrl: photo,
   };
 }
 
-/**
- * Subscribe to all civic reports (used for Officer Operations Console & Safe City Map).
- */
 export function subscribeToIssues(onUpdate, onError) {
   if (isFirebaseConfigured && db) {
     const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
@@ -125,9 +127,10 @@ export function subscribeToIssues(onUpdate, onError) {
     );
   }
 
-  onUpdate(readLocalIssues());
+  onUpdate(readLocalIssues().map((item) => normalizeIssueDoc(item.id, item)));
 
-  const handleLocal = () => onUpdate(readLocalIssues());
+  const handleLocal = () =>
+    onUpdate(readLocalIssues().map((item) => normalizeIssueDoc(item.id, item)));
   window.addEventListener('nagarseva-issues-updated', handleLocal);
   window.addEventListener('storage', handleLocal);
 
@@ -144,9 +147,6 @@ export function subscribeToIssues(onUpdate, onError) {
   };
 }
 
-/**
- * Subscribe ONLY to reports submitted by a specific citizen (citizenUid == currentUser.uid).
- */
 export function subscribeToCitizenIssues(citizenUid, onUpdate, onError) {
   if (!citizenUid) {
     onUpdate([]);
@@ -174,7 +174,7 @@ export function subscribeToCitizenIssues(citizenUid, onUpdate, onError) {
   }
 
   const filterLocal = () => {
-    const all = readLocalIssues();
+    const all = readLocalIssues().map((item) => normalizeIssueDoc(item.id, item));
     onUpdate(all.filter((i) => i.citizenUid === citizenUid));
   };
 
@@ -195,25 +195,34 @@ export function subscribeToCitizenIssues(citizenUid, onUpdate, onError) {
   };
 }
 
-/**
- * Create a new civic report with compressed base64 beforePhotoUrl directly in Firestore (zero Storage calls).
- */
 export async function createCivicIssue({
   city,
   state,
   ward,
+  municipalityId,
+  municipalityName,
+  wardNo,
+  wardArea,
   category,
   lat,
   lng,
   citizenNote,
+  description,
+  amountPaid = null,
+  officialRate = null,
+  isOvercharged = false,
   citizenUid,
   citizenName,
   photoFile,
   aiResult,
 }) {
-  const ticketCode = `NS-${Date.now().toString(36).toUpperCase()}`;
+  const ticketCode = `NL-${Date.now().toString(36).toUpperCase()}`;
   const geohash = encodeGeohash(lat, lng);
-  const beforePhotoUrl = await compressImageToDataUrl(photoFile);
+  const imageUrl = await compressImageToDataUrl(photoFile);
+  const muniMeta = getMunicipalityByCityId(city);
+  const resolvedMuniId = municipalityId || muniMeta?.id || 'kolkata';
+  const resolvedMuniName = municipalityName || muniMeta?.name || `${city || 'Kolkata'} Municipal Corporation`;
+  const finalDescription = (description ?? citizenNote ?? '').trim();
 
   const payload = {
     id: ticketCode,
@@ -221,20 +230,37 @@ export async function createCivicIssue({
     citizenName: citizenName || 'Citizen',
     city: city || 'Kolkata',
     state: state || 'West Bengal',
-    ward: ward || 'Citizen GPS Pin',
+    municipalityId: resolvedMuniId,
+    municipalityName: resolvedMuniName,
+    ward: ward || (wardNo ? `Ward ${wardNo}${wardArea ? ` (${wardArea})` : ''}` : 'Citizen GPS Pin'),
+    wardNo: wardNo != null && wardNo !== '' ? Number(wardNo) : null,
+    wardArea: wardArea || '',
     category,
-    severity: aiResult?.severity || 'normal',
-    status: 'open',
+    severity: isOvercharged ? 'high' : aiResult?.severity || 'normal',
+    status: 'pending',
     lat: Number(lat),
     lng: Number(lng),
+    coordinates: {
+      lat: Number(lat),
+      lng: Number(lng),
+    },
     geohash,
-    citizenNote: citizenNote || '',
+    description: finalDescription,
+    citizenNote: finalDescription,
+    amountPaid: amountPaid != null && amountPaid !== '' ? Number(amountPaid) : null,
+    officialRate: officialRate != null && officialRate !== '' ? Number(officialRate) : null,
+    isOvercharged: Boolean(isOvercharged),
     detectedLanguage: aiResult?.detectedLanguage || 'en',
-    englishSummary: aiResult?.englishSummary || 'Civic issue reported by citizen.',
+    englishSummary:
+      aiResult?.englishSummary ||
+      (isOvercharged
+        ? `Parking overcharge reported: paid ₹${amountPaid} vs official ₹${officialRate}.`
+        : 'Civic issue reported by citizen.'),
     recommendedAction: aiResult?.recommendedAction || 'Assign ward inspection team',
     aiMode: aiResult?.aiMode || 'local_fallback',
-    beforePhotoUrl,
-    photoUrl: beforePhotoUrl,
+    imageUrl,
+    beforePhotoUrl: imageUrl,
+    photoUrl: imageUrl,
     afterPhotoUrl: null,
     resolutionNote: null,
     createdAt: Date.now(),
@@ -251,9 +277,6 @@ export async function createCivicIssue({
   return payload;
 }
 
-/**
- * Update a report's status (e.g., to in_progress).
- */
 export async function updateIssueStatus(issueId, status, docId = null) {
   if (isFirebaseConfigured && db) {
     await updateDoc(doc(db, COLLECTION_NAME, docId || issueId), { status });
@@ -265,9 +288,6 @@ export async function updateIssueStatus(issueId, status, docId = null) {
   }
 }
 
-/**
- * Resolve a civic ticket with a mandatory compressed 'After' photo saved directly in Firestore.
- */
 export async function resolveCivicIssue({ issueId, docId, afterPhotoFile, resolutionNote }) {
   if (!afterPhotoFile) {
     throw new Error("An 'After' verification photo is required to resolve this ticket.");
@@ -299,14 +319,8 @@ export async function resolveCivicIssue({ issueId, docId, afterPhotoFile, resolu
   }
 }
 
-/**
- * Seed realistic Kolkata & Haldia (plus Patna/Ranchi) ward data into Firestore or local store.
- */
 export async function seedKolkataAndHaldiaWards() {
-  const seeds = buildSeedIssues().map((s) => ({
-    ...s,
-    beforePhotoUrl: s.photoUrl,
-  }));
+  const seeds = buildSeedIssues().map((s) => normalizeIssueDoc(s.id, s));
 
   if (isFirebaseConfigured && db) {
     const batch = writeBatch(db);

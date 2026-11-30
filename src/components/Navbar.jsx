@@ -91,13 +91,13 @@ export default function Navbar({
           <div className="flex items-center gap-2">
             <Leaf className="w-7 h-7 text-leaf fill-leaf/30 group-hover:rotate-12 transition-transform" />
             <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-[#14532d] dark:text-white">
-              NagarSeva
+              NagarLens
             </span>
           </div>
           <span className="hidden lg:block h-9 w-px bg-slate-300 dark:bg-white/20" />
           <div className="hidden lg:block leading-tight">
             <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Smart Civic Portal
+              Smart Civic & Fare Accountability
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Kolkata · Haldia · Patna · Ranchi
